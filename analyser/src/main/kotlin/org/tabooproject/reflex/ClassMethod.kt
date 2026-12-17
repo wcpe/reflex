@@ -26,18 +26,47 @@ abstract class ClassMethod(name: String, owner: LazyClass) : ClassMember(name, o
 
     abstract fun invokeStatic(vararg values: Any?): Any?
 
-    val returnType by lazy {
-        try {
-            result.instance ?: Unknown::class.java
-        } catch (ex: Throwable) {
-            println("Field to get return type of $this")
-            throw ex
-        }
-    }
+    @Volatile
+    private var returnTypeCache: Any? = UNSET
 
-    val parameterTypes by lazy {
-        parameter.map { p -> p.instance ?: Unknown::class.java }.toTypedArray()
-    }
+    val returnType: Class<*>
+        get() {
+            var value = returnTypeCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = returnTypeCache
+                    if (value === UNSET) {
+                        value = try {
+                            result.instance ?: Unknown::class.java
+                        } catch (ex: Throwable) {
+                            println("Field to get return type of $this")
+                            throw ex
+                        }
+                        returnTypeCache = value
+                    }
+                }
+            }
+            return value as Class<*>
+        }
+
+    @Volatile
+    private var parameterTypesCache: Any? = UNSET
+
+    val parameterTypes: Array<Class<*>>
+        get() {
+            var value = parameterTypesCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = parameterTypesCache
+                    if (value === UNSET) {
+                        value = parameter.map { p -> p.instance ?: Unknown::class.java }.toTypedArray()
+                        parameterTypesCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as Array<Class<*>>
+        }
 
     override fun toString(): String {
         return "ClassMethod(result=$result)"

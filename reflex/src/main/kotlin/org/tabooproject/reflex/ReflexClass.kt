@@ -6,6 +6,12 @@ import org.tabooproject.reflex.serializer.BinaryWriter
 import java.io.InputStream
 
 /**
+ * 「尚未计算」哨兵值。
+ * 替代 `by lazy`（每实例会额外分配 Lazy 委托与 lambda 对象）。
+ */
+private val UNSET_VALUE: Any = Any()
+
+/**
  * @author 坏黑
  * @since 2022/1/22 2:25 AM
  */
@@ -17,19 +23,64 @@ class ReflexClass(val structure: ClassStructure, val mode: AnalyseMode) : Binary
     /** 简单类名 */
     val simpleName = structure.simpleName
 
+    @Volatile
+    private var superclassCache: Any? = UNSET_VALUE
+
     /** 父类 */
-    val superclass by lazy {
-        val superclass = structure.superclass
-        if (superclass != null && superclass != Any::class.java) of(superclass.instance ?: superclass.notfound(), mode) else null
-    }
+    val superclass: ReflexClass?
+        get() {
+            var value = superclassCache
+            if (value === UNSET_VALUE) {
+                synchronized(this) {
+                    value = superclassCache
+                    if (value === UNSET_VALUE) {
+                        val superclass = structure.superclass
+                        value = if (superclass != null && superclass != Any::class.java) of(superclass.instance ?: superclass.notfound(), mode) else null
+                        superclassCache = value
+                    }
+                }
+            }
+            return value as ReflexClass?
+        }
+
+    @Volatile
+    private var interfacesCache: Any? = UNSET_VALUE
 
     /** 接口 */
-    val interfaces by lazy {
-        structure.interfaces.map { of(it.instance ?: it.notfound(), mode) }
-    }
+    val interfaces: List<ReflexClass>
+        get() {
+            var value = interfacesCache
+            if (value === UNSET_VALUE) {
+                synchronized(this) {
+                    value = interfacesCache
+                    if (value === UNSET_VALUE) {
+                        value = structure.interfaces.map { of(it.instance ?: it.notfound(), mode) }
+                        interfacesCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as List<ReflexClass>
+        }
+
+    @Volatile
+    private var singletonFieldCache: Any? = UNSET_VALUE
 
     /** 单例字段 */
-    private val singletonField by lazy { getFieldSilently("INSTANCE", findToParent = false, remap = false) }
+    private val singletonField: ClassField?
+        get() {
+            var value = singletonFieldCache
+            if (value === UNSET_VALUE) {
+                synchronized(this) {
+                    value = singletonFieldCache
+                    if (value === UNSET_VALUE) {
+                        value = getFieldSilently("INSTANCE", findToParent = false, remap = false)
+                        singletonFieldCache = value
+                    }
+                }
+            }
+            return value as ClassField?
+        }
 
     /** 单例实例 */
     private var singletonInstance: Any? = null

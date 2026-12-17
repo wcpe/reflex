@@ -15,9 +15,24 @@ abstract class ClassConstructor(name: String, owner: LazyClass) : ClassMember(na
 
     abstract fun instance(vararg values: Any?): Any?
 
-    val parameterTypes by lazy {
-        parameter.map { p -> p.instance ?: Unknown::class.java }.toTypedArray()
-    }
+    @Volatile
+    private var parameterTypesCache: Any? = UNSET
+
+    val parameterTypes: Array<Class<*>>
+        get() {
+            var value = parameterTypesCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = parameterTypesCache
+                    if (value === UNSET) {
+                        value = parameter.map { p -> p.instance ?: Unknown::class.java }.toTypedArray()
+                        parameterTypesCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as Array<Class<*>>
+        }
 
     override fun toString(): String {
         return "ClassConstructor(parameter=$parameter)"

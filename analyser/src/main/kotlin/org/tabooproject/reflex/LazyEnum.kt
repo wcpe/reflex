@@ -9,9 +9,23 @@ import java.util.concurrent.ConcurrentHashMap
 @Suppress("UNCHECKED_CAST")
 class LazyEnum(val source: LazyClass, val name: String) {
 
-    val instance by lazy {
-        allOf(source.instance as Class<Enum<*>>)[name]!!
-    }
+    @Volatile
+    private var instanceCache: Any? = UNSET
+
+    val instance: Enum<*>
+        get() {
+            var value = instanceCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = instanceCache
+                    if (value === UNSET) {
+                        value = allOf(source.instance as Class<Enum<*>>)[name]!!
+                        instanceCache = value
+                    }
+                }
+            }
+            return value as Enum<*>
+        }
 
     override fun toString(): String {
         return "LazyEnum(source=$source, name='$name')"

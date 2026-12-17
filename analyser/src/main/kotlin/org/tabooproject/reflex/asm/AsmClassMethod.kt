@@ -23,14 +23,15 @@ class AsmClassMethod(
     override val annotations: List<ClassAnnotation>,
     // 延迟加载的数据
     private var localResult: LazyClass? = null,
-    private val localParameter: MutableList<LazyAnnotatedClass> = ArrayList<LazyAnnotatedClass>(),
+    // 仅在存在参数时才分配列表（无参方法保持为 null）
+    private var localParameter: MutableList<LazyAnnotatedClass>? = null,
 ) : JavaClassMethod(name, owner) {
 
     override val result: LazyClass
         get() = localResult!!
 
     override val parameter: List<LazyAnnotatedClass>
-        get() = localParameter
+        get() = localParameter ?: emptyList()
 
     override val isStatic: Boolean
         get() = Modifier.isStatic(access)
@@ -64,6 +65,7 @@ class AsmClassMethod(
         var visitParameterType = false
         var visitReturnType = false
         var dimensions = 0
+        var parameters = localParameter
         SignatureReader(descriptor).accept(object : SignatureWriter() {
 
             override fun visitParameterType(): SignatureVisitor {
@@ -83,8 +85,9 @@ class AsmClassMethod(
             override fun visitClassType(name: String) {
                 // println("  visitClassType $name, dim=$dimensions")
                 if (visitParameterType) {
-                    val annotations = parameterAnnotations[localParameter.size] ?: emptyList()
-                    localParameter += LazyAnnotatedClass.of(name, dimensions, annotations = annotations, classFinder = classFinder)
+                    val list = parameters ?: ArrayList<LazyAnnotatedClass>().also { parameters = it }
+                    val annotations = parameterAnnotations[list.size] ?: emptyList()
+                    list += LazyAnnotatedClass.of(name, dimensions, annotations = annotations, classFinder = classFinder)
                 }
                 if (visitReturnType) {
                     localResult = LazyClass.of(name, dimensions, classFinder = classFinder)
@@ -96,8 +99,9 @@ class AsmClassMethod(
             override fun visitBaseType(descriptor: Char) {
                 // println("  visitBaseType $descriptor, dim=$dimensions")
                 if (visitParameterType) {
-                    val annotations = parameterAnnotations[localParameter.size] ?: emptyList()
-                    localParameter += LazyAnnotatedClass.of(descriptor.toString(), dimensions, isPrimitive = true, annotations) { Reflection.getPrimitiveType(descriptor) }
+                    val list = parameters ?: ArrayList<LazyAnnotatedClass>().also { parameters = it }
+                    val annotations = parameterAnnotations[list.size] ?: emptyList()
+                    list += LazyAnnotatedClass.of(descriptor.toString(), dimensions, isPrimitive = true, annotations) { Reflection.getPrimitiveType(descriptor) }
                 }
                 if (visitReturnType) {
                     localResult = LazyClass.of(descriptor.toString(), dimensions, isPrimitive = true) { Reflection.getPrimitiveType(descriptor) }
@@ -112,6 +116,7 @@ class AsmClassMethod(
                 return super.visitArrayType()
             }
         })
+        localParameter = parameters
     }
 
     override fun toString(): String {

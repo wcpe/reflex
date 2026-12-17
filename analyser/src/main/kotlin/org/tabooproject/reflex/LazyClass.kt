@@ -34,6 +34,13 @@ open class LazyClass internal constructor(
         get() = dimensions > 0
 
     /**
+     * 类实例缓存。使用普通字段 + [UNSET] 哨兵 + 双检锁代替 `by lazy`，
+     * 避免每实例额外分配 Lazy 委托与 lambda 对象。
+     */
+    @Volatile
+    private var instanceCache: Any? = UNSET
+
+    /**
      * 类的实例
      * 如果是数组类型，则创建一个多维数组实例
      * 例如：
@@ -41,7 +48,22 @@ open class LazyClass internal constructor(
      * dimensions = 2 时创建 new Type[0][0]
      * dimensions = 3 时创建 new Type[0][0][0]
      */
-    val instance by lazy {
+    val instance: Class<*>?
+        get() {
+            var value = instanceCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = instanceCache
+                    if (value === UNSET) {
+                        value = computeInstance()
+                        instanceCache = value
+                    }
+                }
+            }
+            return value as Class<*>?
+        }
+
+    private fun computeInstance(): Class<*>? {
         if (isArray) {
             // 递归创建多维数组
             fun createArray(componentType: Class<*>, dim: Int): Class<*> {
@@ -51,24 +73,22 @@ open class LazyClass internal constructor(
                     createArray(java.lang.reflect.Array.newInstance(componentType, 0).javaClass, dim - 1)
                 }
             }
-            createArray(classGetter.get()!!, dimensions)
-        } else {
-            classGetter.get()
+            return createArray(classGetter.get()!!, dimensions)
         }
+        return classGetter.get()
     }
 
     /**
      * 此类是否存在
      * 此方法会尝试加载类，如果加载失败，则返回 false
      */
-    val isExist by lazy {
-        try {
+    val isExist: Boolean
+        get() = try {
             instance
             true
         } catch (e: ClassNotFoundException) {
             false
         }
-    }
 
     /**
      * 抛出一个找不到类的异常

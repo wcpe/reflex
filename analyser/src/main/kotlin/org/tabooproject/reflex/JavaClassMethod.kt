@@ -1,5 +1,6 @@
 package org.tabooproject.reflex
 
+import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodType
 
 /**
@@ -9,33 +10,61 @@ import java.lang.invoke.MethodType
 @Internal
 abstract class JavaClassMethod(name: String, owner: LazyClass) : ClassMethod(name, owner) {
 
-    private val handle by lazy {
-        if (isStatic) {
-            UnsafeAccess.lookup.findStatic(owner.instance, name, MethodType.methodType(returnType, parameterTypes))
-        } else {
-            UnsafeAccess.lookup.findVirtual(owner.instance, name, MethodType.methodType(returnType, parameterTypes))
-        }
-    }
+    @Volatile
+    private var handleCache: Any? = UNSET
 
-    private val optimizedInvoker by lazy {
-        when {
-            isStatic -> {
-                if (parameterTypes.isEmpty()) {
-                    handle.asType(handle.type().generic())
-                } else {
-                    val spreader = handle.asSpreader(Array<Any?>::class.java, parameterTypes.size)
-                    spreader.asType(spreader.type().generic())
+    private val handle: MethodHandle
+        get() {
+            var value = handleCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = handleCache
+                    if (value === UNSET) {
+                        value = if (isStatic) {
+                            UnsafeAccess.lookup.findStatic(owner.instance, name, MethodType.methodType(returnType, parameterTypes))
+                        } else {
+                            UnsafeAccess.lookup.findVirtual(owner.instance, name, MethodType.methodType(returnType, parameterTypes))
+                        }
+                        handleCache = value
+                    }
                 }
             }
-            parameterTypes.isEmpty() -> {
-                handle.asType(handle.type().generic())
-            }
-            else -> {
-                val spreader = handle.asSpreader(Array<Any?>::class.java, parameterTypes.size)
-                spreader.asType(spreader.type().generic())
-            }
+            return value as MethodHandle
         }
-    }
+
+    @Volatile
+    private var optimizedInvokerCache: Any? = UNSET
+
+    private val optimizedInvoker: MethodHandle
+        get() {
+            var value = optimizedInvokerCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = optimizedInvokerCache
+                    if (value === UNSET) {
+                        value = when {
+                            isStatic -> {
+                                if (parameterTypes.isEmpty()) {
+                                    handle.asType(handle.type().generic())
+                                } else {
+                                    val spreader = handle.asSpreader(Array<Any?>::class.java, parameterTypes.size)
+                                    spreader.asType(spreader.type().generic())
+                                }
+                            }
+                            parameterTypes.isEmpty() -> {
+                                handle.asType(handle.type().generic())
+                            }
+                            else -> {
+                                val spreader = handle.asSpreader(Array<Any?>::class.java, parameterTypes.size)
+                                spreader.asType(spreader.type().generic())
+                            }
+                        }
+                        optimizedInvokerCache = value
+                    }
+                }
+            }
+            return value as MethodHandle
+        }
 
     override fun invoke(src: Any, vararg values: Any?): Any? {
         if (returnType == Unknown::class.java) {

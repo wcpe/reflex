@@ -12,14 +12,44 @@ import java.lang.reflect.Modifier
 @Internal
 class InstantClassMethod(owner: LazyClass, private val method: Method) : JavaClassMethod(method.name, owner) {
 
-    val annotationsLocal by lazy {
-        method.declaredAnnotations.map { InstantAnnotation(it) }
-    }
+    @Volatile
+    private var annotationsLocalCache: Any? = UNSET
 
-    val parameterLocal by lazy {
-        val parameterAnnotations = method.parameterAnnotations
-        method.parameterTypes.mapIndexed { idx, it -> LazyAnnotatedClass.of(it, annotations = parameterAnnotations[idx].map { i -> InstantAnnotation(i) }) }
-    }
+    val annotationsLocal: List<ClassAnnotation>
+        get() {
+            var value = annotationsLocalCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = annotationsLocalCache
+                    if (value === UNSET) {
+                        value = method.declaredAnnotations.map { InstantAnnotation(it) }
+                        annotationsLocalCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as List<ClassAnnotation>
+        }
+
+    @Volatile
+    private var parameterLocalCache: Any? = UNSET
+
+    val parameterLocal: List<LazyAnnotatedClass>
+        get() {
+            var value = parameterLocalCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = parameterLocalCache
+                    if (value === UNSET) {
+                        val parameterAnnotations = method.parameterAnnotations
+                        value = method.parameterTypes.mapIndexed { idx, it -> LazyAnnotatedClass.of(it, annotations = parameterAnnotations[idx].map { i -> InstantAnnotation(i) }) }
+                        parameterLocalCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as List<LazyAnnotatedClass>
+        }
 
     override val result: LazyClass
         get() = LazyClass.of(method.returnType)

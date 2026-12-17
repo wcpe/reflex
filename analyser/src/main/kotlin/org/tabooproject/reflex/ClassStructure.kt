@@ -19,10 +19,43 @@ abstract class ClassStructure(
     constructors: List<ClassConstructor>,
 ) : BinarySerializable {
 
+    @Volatile
+    private var nameCache: Any? = UNSET
+
     // 类名
-    val name by lazy { runCatching { owner.name }.getOrNull() }
+    val name: String?
+        get() {
+            var value = nameCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = nameCache
+                    if (value === UNSET) {
+                        value = runCatching { owner.name }.getOrNull()
+                        nameCache = value
+                    }
+                }
+            }
+            return value as String?
+        }
+
+    @Volatile
+    private var simpleNameCache: Any? = UNSET
+
     // 简单类名
-    val simpleName by lazy { runCatching { owner.simpleName }.getOrNull() }
+    val simpleName: String?
+        get() {
+            var value = simpleNameCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = simpleNameCache
+                    if (value === UNSET) {
+                        value = runCatching { owner.simpleName }.getOrNull()
+                        simpleNameCache = value
+                    }
+                }
+            }
+            return value as String?
+        }
 
     // 接口
     val interfaces = interfaces.toList()
@@ -30,11 +63,47 @@ abstract class ClassStructure(
 
     // 字段
     val fields = fields.toList()
-    val fieldsMap = fields.associateBy { it.name }
+
+    @Volatile
+    private var fieldsMapCache: Any? = UNSET
+
+    val fieldsMap: Map<String, ClassField>
+        get() {
+            var value = fieldsMapCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = fieldsMapCache
+                    if (value === UNSET) {
+                        value = fields.associateBy { it.name }
+                        fieldsMapCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as Map<String, ClassField>
+        }
 
     // 方法
     val methods = methods.toList()
-    val methodsMap = methods.groupBy { it.name }
+
+    @Volatile
+    private var methodsMapCache: Any? = UNSET
+
+    val methodsMap: Map<String, List<ClassMethod>>
+        get() {
+            var value = methodsMapCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = methodsMapCache
+                    if (value === UNSET) {
+                        value = methods.groupBy { it.name }
+                        methodsMapCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as Map<String, List<ClassMethod>>
+        }
 
     // 构造函数
     val constructors = constructors.toList()

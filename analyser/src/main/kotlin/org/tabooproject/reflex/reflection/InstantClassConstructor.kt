@@ -12,14 +12,44 @@ import java.lang.reflect.Modifier
 @Internal
 class InstantClassConstructor(owner: LazyClass, private val constructor: Constructor<*>) : JavaClassConstructor("<init>", owner) {
 
-    val annotationsLocal by lazy {
-        constructor.declaredAnnotations.map { InstantAnnotation(it) }
-    }
+    @Volatile
+    private var annotationsLocalCache: Any? = UNSET
 
-    val parameterLocal by lazy {
-        val parameterAnnotations = constructor.parameterAnnotations
-        constructor.parameterTypes.mapIndexed { idx, it -> LazyAnnotatedClass.of(it, annotations = parameterAnnotations[idx].map { i -> InstantAnnotation(i) }) }
-    }
+    val annotationsLocal: List<ClassAnnotation>
+        get() {
+            var value = annotationsLocalCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = annotationsLocalCache
+                    if (value === UNSET) {
+                        value = constructor.declaredAnnotations.map { InstantAnnotation(it) }
+                        annotationsLocalCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as List<ClassAnnotation>
+        }
+
+    @Volatile
+    private var parameterLocalCache: Any? = UNSET
+
+    val parameterLocal: List<LazyAnnotatedClass>
+        get() {
+            var value = parameterLocalCache
+            if (value === UNSET) {
+                synchronized(this) {
+                    value = parameterLocalCache
+                    if (value === UNSET) {
+                        val parameterAnnotations = constructor.parameterAnnotations
+                        value = constructor.parameterTypes.mapIndexed { idx, it -> LazyAnnotatedClass.of(it, annotations = parameterAnnotations[idx].map { i -> InstantAnnotation(i) }) }
+                        parameterLocalCache = value
+                    }
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            return value as List<LazyAnnotatedClass>
+        }
 
     override val isStatic: Boolean
         get() = true
