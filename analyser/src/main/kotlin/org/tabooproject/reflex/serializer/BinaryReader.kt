@@ -119,11 +119,14 @@ class BinaryReader(bytes: ByteArray, offset: Int = 0) {
 
     fun readAnnotationProperties(classFinder: ClassAnalyser.ClassFinder?): Map<String, Any> {
         val size = buffer.int
-        return (0 until size).associate {
+        // 注解属性一般只有 0~3 个键值对，使用紧凑数组表代替 HashMap（避免每注解的桶数组/EntrySet 开销）
+        val map = AnnotationPropertyMap()
+        repeat(size) {
             val key = readNullableString()!!
             val value = BinarySerializer.readFrom(this, classFinder)
-            key to value
+            map.put(key, value)
         }
+        return map
     }
 
     companion object {
