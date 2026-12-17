@@ -175,6 +175,7 @@ class Reflex {
         @JvmStatic
         fun clearCaches() {
             ReflexClass.clearReflexClassCache()
+            ReflexClassMap.clearCaches()
             LazyClass.clearCaches()
             AsmSignature.clearCache()
             LazyEnum.map.clear()
