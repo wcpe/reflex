@@ -44,6 +44,9 @@ subprojects {
 
     tasks.withType<KotlinCompile> {
         kotlinOptions.freeCompilerArgs += listOf("-module-name", "${project.group}.${project.name}")
+        // 与 Java 侧 targetCompatibility 保持一致（1.8）；否则在 Gradle 8.x 下默认 jvmTarget 会跟随 JDK（17），
+        // 消费方（target 1.8）将无法内联本库的 inline 字节码
+        kotlinOptions.jvmTarget = "1.8"
     }
 
     publishing {
